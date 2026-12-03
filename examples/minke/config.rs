@@ -4,9 +4,9 @@ use std::{fs, path::Path};
 use bullet_lib::game::inputs::get_num_buckets;
 
 pub const CHECKPOINT_PATH: &str = "";
-pub const OUTDIR: &str = "checkpoints/minke45/v3";
-pub const DATASET_PATH: &str = "data/selfgen/relabeled_tb6_23-42.vf";
-pub const TUNE_DATASET_PATH: &str = "data/selfgen/relabeled_tb6_33-42.vf";
+pub const OUTDIR: &str = "checkpoints/minke45/v5";
+pub const DATASET_PATH: &str = "data/selfgen/relabeled_tb6_12-44.vf";
+pub const TUNE_DATASET_PATH: &str = "data/selfgen/relabeled_tb6_33-44.vf";
 pub const N_THREADS: usize = 4;
 pub const BUFFER_SIZE_MB: usize = 2048;
 
@@ -35,14 +35,15 @@ pub const QA: i16 = 255;
 pub const QB: i16 = 128;
 pub const QC: i32 = 64;
 
+pub const L0_RANGE: f32 = i8::MAX as f32 / QA as f32;
 pub const L1_SHIFT: usize = 8;
 pub const L1_SHIFT_SCALE: f32 = QA as f32 / (1 << L1_SHIFT) as f32;
 pub const I8_RANGE: f32 = i8::MAX as f32 / QB as f32;
 pub const L1_RANGE: f32 = I8_RANGE * L1_SHIFT_SCALE * L1_SHIFT_SCALE;
 
 // arch
-pub const L1_SIZE: usize = 1280;
-pub const L2_SIZE: usize = 16;
+pub const L1_SIZE: usize = 512;
+pub const L2_SIZE: usize = 32;
 pub const L3_SIZE: usize = 32;
 
 #[rustfmt::skip]
