@@ -108,14 +108,14 @@ fn main() {
         .save_format(&[
             SavedFormat::id("l0w")
                 .transform(|_, mut weights| {
-                    weights.truncate(ThreatInputs::TOTAL_THREATS * L1_SIZE);
+                    weights.truncate(ThreatInputs::TOTAL_SPARSE * L1_SIZE);
                     weights
                 })
                 .round()
                 .quantise::<i8>(QA),
             SavedFormat::id("l0w")
                 .transform(|_, weights| {
-                    let threat_len = ThreatInputs::TOTAL_THREATS * L1_SIZE;
+                    let threat_len = ThreatInputs::TOTAL_SPARSE * L1_SIZE;
                     let psq_len = 768 * L1_SIZE;
                     let (_, rest) = weights.split_at(threat_len);
                     let (shared, bucketed) = rest.split_at(psq_len);
@@ -263,7 +263,9 @@ mod threat_inputs {
     }
 
     impl ThreatInputs {
+        pub const TOTAL_PP: usize = 96 * 95 / 2;
         pub const TOTAL_THREATS: usize = 2 * offsets::END;
+        pub const TOTAL_SPARSE: usize = Self::TOTAL_PP + Self::TOTAL_THREATS;
 
         pub fn new(buckets: [usize; 32]) -> Self {
             let num_buckets = inputs::get_num_buckets(&buckets);
@@ -273,7 +275,7 @@ mod threat_inputs {
                 *elem = buckets[(idx / 8) * 4 + [0, 1, 2, 3, 3, 2, 1, 0][idx % 8]];
             }
 
-            let total_features = Self::TOTAL_THREATS + 768 * num_buckets + 768;
+            let total_features = Self::TOTAL_SPARSE + 768 * num_buckets + 768;
 
             Self { buckets: expanded, total_features }
         }
@@ -281,7 +283,7 @@ mod threat_inputs {
 
     impl Default for ThreatInputs {
         fn default() -> Self {
-            let total_features = Self::TOTAL_THREATS + 768 + 768;
+            let total_features = Self::TOTAL_SPARSE + 768 + 768;
             Self { buckets: [0; 64], total_features }
         }
     }
@@ -294,7 +296,7 @@ mod threat_inputs {
         }
 
         fn max_active(&self) -> usize {
-            128 + 64
+            128 + 128 + 64
         }
 
         fn map_features<F: FnMut(usize, usize)>(&self, pos: &Self::RequiredDataType, mut f: F) {
@@ -305,12 +307,12 @@ mod threat_inputs {
             #[rustfmt::skip]
             inputs::Chess768.map_features(pos, |stm, ntm| {
                 f(
-                    ThreatInputs::TOTAL_THREATS + stm ^ stm_flip,
-                    ThreatInputs::TOTAL_THREATS + ntm ^ ntm_flip,
+                    ThreatInputs::TOTAL_SPARSE + stm ^ stm_flip,
+                    ThreatInputs::TOTAL_SPARSE + ntm ^ ntm_flip,
                 );
                 f(
-                    ThreatInputs::TOTAL_THREATS + 768 + stm_bucket + (stm ^ stm_flip),
-                    ThreatInputs::TOTAL_THREATS + 768 + ntm_bucket + (ntm ^ ntm_flip),
+                    ThreatInputs::TOTAL_SPARSE + 768 + stm_bucket + (stm ^ stm_flip),
+                    ThreatInputs::TOTAL_SPARSE + 768 + ntm_bucket + (ntm ^ ntm_flip),
                 );
             });
 
@@ -324,9 +326,13 @@ mod threat_inputs {
             }
 
             let mut stm_count = 0;
-            let mut stm_feats = [0; 128];
+            let mut stm_feats = [0; 256];
             map_threat_features(bbs, |stm| {
                 stm_feats[stm_count] = stm;
+                stm_count += 1;
+            });
+            map_pp_features(bbs, |stm| {
+                stm_feats[stm_count] = ThreatInputs::TOTAL_THREATS + stm;
                 stm_count += 1;
             });
 
@@ -336,9 +342,13 @@ mod threat_inputs {
             }
 
             let mut ntm_count = 0;
-            let mut ntm_feats = [0; 128];
+            let mut ntm_feats = [0; 256];
             map_threat_features(bbs, |ntm| {
                 ntm_feats[ntm_count] = ntm;
+                ntm_count += 1;
+            });
+            map_pp_features(bbs, |ntm| {
+                ntm_feats[ntm_count] = ThreatInputs::TOTAL_THREATS + ntm;
                 ntm_count += 1;
             });
 
@@ -375,14 +385,68 @@ mod threat_inputs {
         ((bb >> 4) & K4) | ((bb & K4) << 4)
     }
 
-    fn map_threat_features<F: FnMut(usize)>(mut bbs: [u64; 8], mut f: F) {
+    fn orient_bbs(mut bbs: [u64; 8]) -> [u64; 8] {
         // horiontal mirror
         let ksq = (bbs[0] & bbs[Piece::KING]).trailing_zeros();
         if ksq % 8 > 3 {
             for bb in bbs.iter_mut() {
                 *bb = flip_horizontal(*bb);
             }
-        };
+        }
+
+        bbs
+    }
+
+    fn pp_mask(sq: usize) -> u64 {
+        let file = sq % 8;
+        let mut files = 1u64 << file;
+        if file > 0 {
+            files |= 1 << (file - 1);
+        }
+        if file < 7 {
+            files |= 1 << (file + 1);
+        }
+        files * 0x0101_0101_0101_0101
+    }
+
+    fn pp_pawn_id(sq: usize, enemy: bool) -> usize {
+        usize::from(enemy) * 48 + sq - 8
+    }
+
+    fn pp_feature_index(a: usize, b: usize) -> usize {
+        let (hi, lo) = if a > b { (a, b) } else { (b, a) };
+        hi * (hi - 1) / 2 + lo
+    }
+
+    fn map_pp_features<F: FnMut(usize)>(bbs: [u64; 8], mut f: F) {
+        let bbs = orient_bbs(bbs);
+        let our = bbs[0] & bbs[Piece::PAWN];
+        let their = bbs[1] & bbs[Piece::PAWN];
+
+        let mut our_rest = our;
+        map_bb(our, |a| {
+            our_rest &= our_rest - 1;
+            let mask = pp_mask(a);
+            map_bb(our_rest & mask, |b| {
+                f(pp_feature_index(pp_pawn_id(a, false), pp_pawn_id(b, false)));
+            });
+            map_bb(their & mask, |b| {
+                f(pp_feature_index(pp_pawn_id(a, false), pp_pawn_id(b, true)));
+            });
+        });
+
+        let mut their_rest = their;
+        map_bb(their, |a| {
+            their_rest &= their_rest - 1;
+            let mask = pp_mask(a);
+            map_bb(their_rest & mask, |b| {
+                f(pp_feature_index(pp_pawn_id(a, true), pp_pawn_id(b, true)));
+            });
+        });
+    }
+
+    fn map_threat_features<F: FnMut(usize)>(bbs: [u64; 8], mut f: F) {
+        let bbs = orient_bbs(bbs);
 
         let mut pieces = [13; 64];
         for side in [Side::WHITE, Side::BLACK] {
@@ -459,10 +523,10 @@ mod threats {
         target % 6 == piece - 2
     }
 
-    fn map_pawn_threat(src: usize, dest: usize, target: usize, enemy: bool) -> Option<usize> {
-        const MAP: [usize; 12] = offset_mapping([Piece::PAWN, Piece::KNIGHT, Piece::ROOK]);
+    fn map_pawn_threat(src: usize, dest: usize, target: usize, _enemy: bool) -> Option<usize> {
+        const MAP: [usize; 12] = offset_mapping([Piece::KNIGHT, Piece::ROOK]);
 
-        if MAP[target] == usize::MAX || (enemy && dest > src && target_is(target, Piece::PAWN)) {
+        if MAP[target] == usize::MAX {
             return None;
         }
 
@@ -525,11 +589,14 @@ mod offsets {
     use super::indices;
 
     pub const PAWN: usize = 0;
-    pub const KNIGHT: usize = PAWN + 6 * indices::PAWN;
+    pub const KNIGHT: usize = PAWN + 4 * indices::PAWN;
     pub const BISHOP: usize = KNIGHT + 10 * indices::KNIGHT[64];
     pub const ROOK: usize = BISHOP + 8 * indices::BISHOP[64];
     pub const QUEEN: usize = ROOK + 8 * indices::ROOK[64];
     pub const END: usize = QUEEN + 10 * indices::QUEEN[64];
+
+    const _: () = assert!(END == 29904);
+    const _: () = assert!(2 * END == 59808);
 }
 
 mod indices {
