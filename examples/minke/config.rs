@@ -4,9 +4,9 @@ use std::{fs, path::Path};
 use bullet_lib::game::inputs::get_num_buckets;
 
 pub const CHECKPOINT_PATH: &str = "";
-pub const OUTDIR: &str = "checkpoints/minke48/v1";
+pub const OUTDIR: &str = "checkpoints/minke47/v3";
 pub const DATASET_PATH: &str = "data/selfgen/relabeled_tb6_12-45.vf";
-pub const TUNE_DATASET_PATH: &str = "data/selfgen/relabeled_tb6_39-45.vf";
+pub const TUNE_DATASET_PATH: &str = "data/selfgen/relabeled_tb6_33-45.vf";
 pub const N_THREADS: usize = 4;
 pub const BUFFER_SIZE_MB: usize = 2048;
 
@@ -42,7 +42,7 @@ pub const I8_RANGE: f32 = i8::MAX as f32 / QB as f32;
 pub const L1_RANGE: f32 = I8_RANGE * L1_SHIFT_SCALE * L1_SHIFT_SCALE;
 
 // arch
-pub const L1_SIZE: usize = 512;
+pub const L1_SIZE: usize = 768;
 pub const L2_SIZE: usize = 32;
 pub const L3_SIZE: usize = 32;
 
