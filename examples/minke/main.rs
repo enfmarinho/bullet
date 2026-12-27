@@ -220,14 +220,14 @@ fn main() {
         steps: TrainingSteps {
             batch_size: BATCH_SIZE,
             batches_per_superbatch: BATCHES_PER_SUPERBATCH,
-            start_superbatch: END_SECOND_SB + 1,
-            end_superbatch: END_FINETUNE_SB,
+            start_superbatch: 1,
+            end_superbatch: 200,
         },
         wdl_scheduler: wdl::ConstantWDL { value: FINETUNE_WDL },
         lr_scheduler: lr::LinearDecayLR {
             initial_lr: FINETUNE_INITIAL_LR,
             final_lr: FINETUNE_FINAL_LR,
-            final_superbatch: END_FINETUNE_SB,
+            final_superbatch: 200,
         },
         save_rate: SAVE_RATE,
     };
