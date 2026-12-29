@@ -1,10 +1,8 @@
 use core::include_str;
 use std::{fs, path::Path};
 
-use bullet_lib::game::inputs::get_num_buckets;
-
 pub const CHECKPOINT_PATH: &str = "";
-pub const OUTDIR: &str = "checkpoints/minke47/v3";
+pub const OUTDIR: &str = "checkpoints/minke48/v2";
 pub const DATASET_PATH: &str = "data/selfgen/relabeled_tb6_12-45.vf";
 pub const TUNE_DATASET_PATH: &str = "data/selfgen/relabeled_tb6_33-45.vf";
 pub const N_THREADS: usize = 4;
@@ -57,7 +55,6 @@ pub const BUCKET_LAYOUT: [usize; 32] = [
     14, 14, 15, 15,
     14, 14, 15, 15,
 ];
-pub const NUM_INPUT_BUCKETS: usize = get_num_buckets(&BUCKET_LAYOUT);
 pub const NUM_OUTPUT_BUCKETS: usize = 8;
 
 static SOURCE_CODE: &str = include_str!("main.rs");

@@ -71,7 +71,7 @@ fn filter(board: &Board, mv: Move, eval: i16, wdl: f32) -> bool {
         filter_tactical: true,
         filter_check: true,
         filter_castling: false,
-        max_eval_incorrectness: u32::MAX,
+        max_eval_incorrectness: 2500,
         random_fen_skipping: true,
         random_fen_skip_probability: 0.50,
 
