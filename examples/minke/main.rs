@@ -63,6 +63,46 @@ fn piece_count_acceptance(board: &Board) -> f64 {
     acceptance.clamp(0., 1.)
 }
 
+fn wdl_acceptance(wdl: WDL) -> f64 {
+    // Win, Draw, Loss.
+    const DESIRED_DISTRIBUTION: [f64; 3] = [0.33, 0.34, 0.33];
+
+    thread_local! {
+        static WDL_STATS: RefCell<[u64; 3]> = const { RefCell::new([0; 3]) };
+        static WDL_TOTAL: Cell<u64> = const { Cell::new(0) };
+    }
+
+    let idx = match wdl {
+        WDL::Win => 0,
+        WDL::Draw => 1,
+        WDL::Loss => 2,
+    };
+
+    let stats = WDL_STATS.with_borrow_mut(|stats| {
+        stats[idx] += 1;
+        *stats
+    });
+    let total = WDL_TOTAL.with(|t| {
+        let total = t.get() + 1;
+        t.set(total);
+        total
+    });
+
+    let frequency = stats[idx] as f64 / total as f64;
+
+    let mut keep_rate = 0.5f64;
+    if stats.iter().all(|&count| count > 0) {
+        keep_rate = 1.0;
+        for i in 0..3 {
+            let class_frequency = stats[i] as f64 / total as f64;
+            keep_rate = keep_rate.min(class_frequency / DESIRED_DISTRIBUTION[i]);
+        }
+    }
+
+    let acceptance = keep_rate * DESIRED_DISTRIBUTION[idx] / frequency;
+    acceptance.clamp(0., 1.)
+}
+
 fn filter(board: &Board, mv: Move, eval: i16, wdl: f32) -> bool {
     let viri_filter = loader::viribinpack::Filter {
         min_ply: 16,
@@ -92,7 +132,9 @@ fn filter(board: &Board, mv: Move, eval: i16, wdl: f32) -> bool {
     };
     let mut rng = rng();
 
-    !viri_filter.should_filter(mv, eval as i32, board, wdl, &mut rng) && rng.random_bool(piece_count_acceptance(board))
+    !viri_filter.should_filter(mv, eval as i32, board, wdl, &mut rng)
+        && rng.random_bool(piece_count_acceptance(board))
+        && rng.random_bool(wdl_acceptance(wdl))
 }
 
 fn main() {

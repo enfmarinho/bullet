@@ -2,7 +2,7 @@ use core::include_str;
 use std::{fs, path::Path};
 
 pub const CHECKPOINT_PATH: &str = "";
-pub const OUTDIR: &str = "checkpoints/minke48/v2";
+pub const OUTDIR: &str = "checkpoints/minke48/v3";
 pub const DATASET_PATH: &str = "data/selfgen/relabeled_tb6_12-45.vf";
 pub const TUNE_DATASET_PATH: &str = "data/selfgen/relabeled_tb6_33-45.vf";
 pub const N_THREADS: usize = 4;
